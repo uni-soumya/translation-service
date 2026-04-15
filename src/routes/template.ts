@@ -16,17 +16,16 @@ export async function templateRoute(app: FastifyInstance) {
       const { module, lang } = querySchema.parse(request.query);
 
       try {
-        const baseLocale = await GitHubService.fetchBaseLocale(module);
+        let localeData: Record<string, any>;
 
-        // If requesting a different language, try to fetch it; fallback to base structure
-        let localeData = baseLocale;
-        if (lang !== 'en') {
+        try {
+          const content = await GitHubService.fetchFile(module, lang);
+          localeData = JSON.parse(content);
+        } catch {
           try {
-            const content = await GitHubService.fetchFile(module, lang);
-            localeData = JSON.parse(content);
+            localeData = await GitHubService.fetchBaseLocale(module);
           } catch {
-            // File doesn't exist; use base structure
-            localeData = baseLocale;
+            localeData = await GitHubService.fetchAnyLocale(module);
           }
         }
 

@@ -68,14 +68,6 @@ export class ValidatorService {
         continue;
       }
 
-      // Check key format
-      if (!this.KEY_REGEX.test(row.key)) {
-        errors.push({
-          type: 'row',
-          message: `Row ${row.rowNumber}: key '${row.key}' contains invalid characters (only alphanumeric, _, . allowed)`,
-        });
-      }
-
       // Check duplicates
       if (seenKeys.has(row.key)) {
         errors.push({

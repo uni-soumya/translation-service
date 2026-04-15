@@ -56,11 +56,11 @@ export function useTranslations() {
     }
   }
 
-  const uploadFile = async (file: File, module: string, lang: string) => {
+  const uploadFile = async (file: File, module: string, lang: string, isNewLanguage = false) => {
     loading.value = true
     error.value = null
     try {
-      const response = await translationService.importTranslations(file, module, lang)
+      const response = await translationService.importTranslations(file, module, lang, isNewLanguage)
       jobStatus.value = null
 
       if (response.status === 'processing' && response.jobId) {

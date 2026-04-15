@@ -38,12 +38,14 @@ class TranslationService {
   async importTranslations(
     file: File,
     module: string,
-    lang: string
+    lang: string,
+    isNewLanguage = false
   ): Promise<ImportResponse> {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('module', module)
     formData.append('lang', lang)
+    formData.append('isNewLanguage', String(isNewLanguage))
 
     const response = await this.api.post('/import', formData, {
       headers: {

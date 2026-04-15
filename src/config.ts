@@ -11,16 +11,16 @@ const envSchema = z.object({
   GITHUB_TOKEN: z.string().min(1),
   GITHUB_BRANCH: z.string().default('main'),
 
-  // AWS S3
-  AWS_REGION: z.string().default('us-east-1'),
-  AWS_ACCESS_KEY_ID: z.string().min(1),
-  AWS_SECRET_ACCESS_KEY: z.string().min(1),
-  S3_BUCKET: z.string().min(1),
+  // AWS S3 (optional)
+  AWS_REGION: z.string().optional(),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
   S3_FOLDER: z.string().default('locales'),
 
-  // CloudFront
-  CLOUDFRONT_DISTRIBUTION_ID: z.string().min(1),
-  CDN_BASE_URL: z.string().url(),
+  // CloudFront (optional)
+  CLOUDFRONT_DISTRIBUTION_ID: z.string().optional(),
+  CDN_BASE_URL: z.string().url().optional(),
 
   // Limits
   MAX_FILE_SIZE_MB: z.coerce.number().default(10),

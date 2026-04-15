@@ -12,19 +12,26 @@ import { JobService } from '../services/job.service.js';
 const bodySchema = z.object({
   module: z.string().min(1),
   lang: z.string().min(1),
+  isNewLanguage: z
+    .union([z.boolean(), z.string()])
+    .transform((val) => val === true || val === 'true')
+    .optional()
+    .default(false),
 });
 
 export async function importRoute(app: FastifyInstance) {
   app.post<{ Body: z.infer<typeof bodySchema> }>(
     '/api/v1/translations/import',
     async (request, reply) => {
-      const { module, lang } = bodySchema.parse({
-        module: request.body?.module,
-        lang: request.body?.lang,
+      const body = request.body as any;
+      const { module, lang, isNewLanguage } = bodySchema.parse({
+        module: body?.module?.value || body?.module,
+        lang: body?.lang?.value || body?.lang,
+        isNewLanguage: body?.isNewLanguage?.value || body?.isNewLanguage,
       });
 
       try {
-        const data = await request.file();
+        const data = body.file;
         if (!data) {
           return reply.code(400).send({
             error: 'validation_failed',
@@ -83,42 +90,63 @@ export async function importRoute(app: FastifyInstance) {
           // Run async import in background
           (async () => {
             try {
-              JobService.updateStep(jobId, 'github', 'pending');
-              const commitSha = await GitHubService.commitFile(
-                module,
-                lang,
-                json,
-                `chore(i18n): update ${lang} for ${module} [skip ci]`
-              );
-              JobService.updateStep(jobId, 'github', 'done');
-              job.commitSha = commitSha;
+              let commitSha: string;
 
-              JobService.updateStep(jobId, 's3', 'pending');
-              const s3Path = await S3Service.uploadLocale(module, lang, json);
-              JobService.updateStep(jobId, 's3', 'done');
-              job.s3Path = s3Path;
+              // For new languages, commit to GitHub AFTER S3 upload
+              if (!isNewLanguage) {
+                JobService.updateStep(jobId, 'github', 'pending');
+                commitSha = await GitHubService.commitFile(
+                  module,
+                  lang,
+                  json,
+                  `chore(i18n): update ${lang} for ${module} [skip ci]`
+                );
+                JobService.updateStep(jobId, 'github', 'done');
+                job.commitSha = commitSha;
+              }
 
-              JobService.updateStep(jobId, 'cdn', 'pending');
-              try {
-                await S3Service.invalidateCache(module, lang);
-                JobService.updateStep(jobId, 'cdn', 'done');
-              } catch {
-                // Retry 2 more times
-                for (let i = 0; i < 2; i++) {
-                  try {
-                    await new Promise(r => setTimeout(r, 1000));
-                    await S3Service.invalidateCache(module, lang);
-                    JobService.updateStep(jobId, 'cdn', 'done');
-                    break;
-                  } catch {
-                    if (i === 1) {
-                      JobService.updateJob(jobId, {
-                        status: 'failed',
-                        error: 'CDN invalidation failed',
-                      });
+              // Skip S3 if credentials not configured
+              if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+                JobService.updateStep(jobId, 's3', 'pending');
+                const s3Path = await S3Service.uploadLocale(module, lang, json);
+                JobService.updateStep(jobId, 's3', 'done');
+                job.s3Path = s3Path;
+
+                JobService.updateStep(jobId, 'cdn', 'pending');
+                try {
+                  await S3Service.invalidateCache(module, lang);
+                  JobService.updateStep(jobId, 'cdn', 'done');
+                } catch {
+                  // Retry 2 more times
+                  for (let i = 0; i < 2; i++) {
+                    try {
+                      await new Promise(r => setTimeout(r, 1000));
+                      await S3Service.invalidateCache(module, lang);
+                      JobService.updateStep(jobId, 'cdn', 'done');
+                      break;
+                    } catch {
+                      if (i === 1) {
+                        JobService.updateJob(jobId, {
+                          status: 'failed',
+                          error: 'CDN invalidation failed',
+                        });
+                      }
                     }
                   }
                 }
+              }
+
+              // For new languages, commit to GitHub AFTER S3 upload succeeds
+              if (isNewLanguage) {
+                JobService.updateStep(jobId, 'github', 'pending');
+                commitSha = await GitHubService.commitFile(
+                  module,
+                  lang,
+                  json,
+                  `chore(i18n): add ${lang} for ${module} [skip ci]`
+                );
+                JobService.updateStep(jobId, 'github', 'done');
+                job.commitSha = commitSha;
               }
 
               MappingService.updateMapping(module, lang, commitSha);
@@ -140,19 +168,39 @@ export async function importRoute(app: FastifyInstance) {
         }
 
         // Sync import (< 500 keys)
-        const commitSha = await GitHubService.commitFile(
-          module,
-          lang,
-          json,
-          `chore(i18n): update ${lang} for ${module} [skip ci]`
-        );
-        const s3Path = await S3Service.uploadLocale(module, lang, json);
+        let commitSha: string | undefined;
 
-        try {
-          await S3Service.invalidateCache(module, lang);
-        } catch {
-          // CDN error doesn't fail the response
-          console.warn('CDN invalidation failed, but upload was successful');
+        // For existing languages, commit to GitHub first
+        if (!isNewLanguage) {
+          commitSha = await GitHubService.commitFile(
+            module,
+            lang,
+            json,
+            `chore(i18n): update ${lang} for ${module} [skip ci]`
+          );
+        }
+
+        let s3Path: string | undefined;
+        // Skip S3 if credentials not configured
+        if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+          s3Path = await S3Service.uploadLocale(module, lang, json);
+
+          try {
+            await S3Service.invalidateCache(module, lang);
+          } catch {
+            // CDN error doesn't fail the response
+            console.warn('CDN invalidation failed, but upload was successful');
+          }
+        }
+
+        // For new languages, commit to GitHub AFTER successful upload
+        if (isNewLanguage) {
+          commitSha = await GitHubService.commitFile(
+            module,
+            lang,
+            json,
+            `chore(i18n): add ${lang} for ${module} [skip ci]`
+          );
         }
 
         MappingService.updateMapping(module, lang, commitSha);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTranslations } from '@/composables/useTranslations'
 import Button from '@/components/Button.vue'
@@ -16,16 +16,30 @@ const selectedLang = ref('')
 const selectedFile = ref<File | null>(null)
 const uploadError = ref<string | null>(null)
 const uploadSuccess = ref(false)
+const availableLangs = ref<string[]>([])
+const newLanguagesCreated = ref<Set<string>>(new Set())
 
 const availableLanguages = computed(() => {
   if (!selectedModule.value) return []
-  return mappings.value
+  const langs = mappings.value
     .filter((m) => m.module === selectedModule.value)
     .map((m) => m.lang)
     .sort()
+  return [...new Set([...langs, ...availableLangs.value])].sort()
 })
 
 const canUpload = computed(() => selectedModule.value && selectedLang.value && selectedFile.value)
+
+// Clear language and file when module changes
+watch(selectedModule, () => {
+  selectedLang.value = ''
+  selectedFile.value = null
+})
+
+// Clear file when language changes
+watch(selectedLang, () => {
+  selectedFile.value = null
+})
 
 onMounted(() => {
   if (!mappings.value.length) {
@@ -38,6 +52,15 @@ const handleFileSelected = (file: File) => {
   uploadError.value = null
 }
 
+const handleCreateLanguage = (newLang: string) => {
+  // Add the new language to the available options and mark it as new
+  if (!availableLangs.value.includes(newLang)) {
+    availableLangs.value.push(newLang)
+    availableLangs.value.sort()
+  }
+  newLanguagesCreated.value.add(newLang)
+}
+
 const handleUpload = async () => {
   if (!canUpload.value) return
 
@@ -45,7 +68,8 @@ const handleUpload = async () => {
   uploadSuccess.value = false
 
   try {
-    const response = await uploadFile(selectedFile.value!, selectedModule.value, selectedLang.value)
+    const isNewLanguage = newLanguagesCreated.value.has(selectedLang.value)
+    const response = await uploadFile(selectedFile.value!, selectedModule.value, selectedLang.value, isNewLanguage)
 
     uploadSuccess.value = true
     selectedFile.value = null
@@ -108,6 +132,9 @@ const handleUpload = async () => {
             v-model="selectedLang"
             :options="availableLanguages"
             placeholder="Select a language..."
+            searchable
+            creatable
+            @create="handleCreateLanguage"
           />
         </div>
 
@@ -159,7 +186,6 @@ const handleUpload = async () => {
             <li>No duplicate keys allowed</li>
             <li>Maximum file size: 10 MB</li>
             <li>Maximum 50,000 rows</li>
-            <li>UTF-8 encoding required</li>
           </ul>
         </div>
       </div>

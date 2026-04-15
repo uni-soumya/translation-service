@@ -9,7 +9,7 @@ export async function createApp(): Promise<FastifyInstance> {
 
   // Register plugins
   app.register(fastifyCors);
-  app.register(fastifyMultipart);
+  app.register(fastifyMultipart, { attachFieldsToBody: true });
 
   // Health check
   app.get('/health', async () => ({ status: 'ok' }));

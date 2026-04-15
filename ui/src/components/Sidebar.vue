@@ -45,10 +45,10 @@ const isActive = (path: string) => {
     </nav>
 
     <!-- Footer -->
-    <div class="p-4 border-t border-gray-200 text-xs text-gray-500">
+    <!-- <div class="p-4 border-t border-gray-200 text-xs text-gray-500">
       <p>Translation Service Backend</p>
       <p class="mt-1">localhost:3001</p>
-    </div>
+    </div> -->
   </aside>
 </template>
 

@@ -30,8 +30,19 @@ const filteredMappings = computed(() => {
 })
 
 const uniqueLanguages = computed(() => {
-  const langs = new Set(mappings.value.map((m) => m.lang))
-  return Array.from(langs).sort()
+  if (!selectedModule.value) {
+    // Show all languages when no module is selected
+    const langs = new Set(mappings.value.map((m) => m.lang))
+    return Array.from(langs).sort()
+  } else {
+    // Show only languages for the selected module
+    const langs = new Set(
+      mappings.value
+        .filter((m) => m.module === selectedModule.value)
+        .map((m) => m.lang)
+    )
+    return Array.from(langs).sort()
+  }
 })
 
 const statsModule = computed(() => {

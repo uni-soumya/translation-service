@@ -16,8 +16,9 @@ export class GitHubService {
       ref: config.GITHUB_BRANCH,
     });
 
-    if (response.data.type !== 'file') throw new Error(`${path} is not a file`);
-    return Buffer.from((response.data as any).content, 'base64').toString('utf-8');
+    const contentData = response.data as { type?: string; content?: string };
+    if (contentData.type !== 'file') throw new Error(`${path} is not a file`);
+    return Buffer.from(contentData.content ?? '', 'base64').toString('utf-8');
   }
 
   /**
@@ -91,6 +92,19 @@ export class GitHubService {
    */
   static async fetchBaseLocale(module: string): Promise<Record<string, any>> {
     const content = await this.fetchFile(module, 'en');
+    return JSON.parse(content);
+  }
+
+  /**
+   * Fetch any available locale file for a module when en.json is missing
+   */
+  static async fetchAnyLocale(module: string): Promise<Record<string, any>> {
+    const mappings = await this.listMappings();
+    const match = mappings.find((m) => m.module === module);
+    if (!match) {
+      throw new Error(`No locale files found for module '${module}'`);
+    }
+    const content = await this.fetchFile(module, match.lang);
     return JSON.parse(content);
   }
 }
